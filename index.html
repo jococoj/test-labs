@@ -1,1 +1,1551 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Experiments</title>
+<style>
+  :root {
+    --bg: #f3f4f2;
+    --ink: #1c1f1d;
+    --muted: #6b716d;
+    --line: rgba(0,0,0,.09);
+    --card: #ffffff;
+    --radius: 14px;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--ink); font-family: var(--sans); }
+
+  /* ---------- Page ---------- */
+  header.site {
+    max-width: 1280px; margin: 0 auto; padding: 56px 32px 24px;
+    display: flex; justify-content: space-between; align-items: end; gap: 24px; flex-wrap: wrap;
+  }
+  header.site h1 { font-size: clamp(36px, 5vw, 64px); letter-spacing: -.04em; line-height: .95; margin: 0; }
+  header.site p { margin: 10px 0 0; color: var(--muted); max-width: 46ch; }
+  header.site .count { font-family: var(--mono); font-size: 13px; color: var(--muted); }
+
+  .grid {
+    max-width: 1280px; margin: 0 auto; padding: 8px 32px 80px;
+    display: grid; gap: 24px;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr));
+  }
+
+  /* ---------- Window card ---------- */
+  .window {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    overflow: hidden;
+    display: flex; flex-direction: column;
+    box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px -12px rgba(0,0,0,.12);
+    transition: box-shadow .2s, transform .2s;
+  }
+  .window:hover { box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 16px 40px -16px rgba(0,0,0,.2); }
+
+  .titlebar {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 14px; border-bottom: 1px solid var(--line);
+    font-family: var(--mono); font-size: 12px;
+  }
+  .lights { display: flex; gap: 6px; }
+  .lights i { width: 10px; height: 10px; border-radius: 50%; background: #dcdfdc; }
+  .window:hover .lights i:nth-child(1) { background: #ff5f57; }
+  .window:hover .lights i:nth-child(2) { background: #febc2e; }
+  .window:hover .lights i:nth-child(3) { background: #28c840; }
+  .titlebar .name { flex: 1; color: var(--muted); }
+  .titlebar button {
+    font: inherit; border: 1px solid var(--line); background: transparent; border-radius: 6px;
+    padding: 3px 8px; cursor: pointer; color: var(--ink);
+  }
+  .titlebar button:hover { background: #f1f2f0; }
+  .titlebar button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+
+  .stage {
+    position: relative; aspect-ratio: 16 / 10; overflow: hidden;
+    background: #e9ecea;
+  }
+
+  .meta { padding: 14px 16px 16px; border-top: 1px solid var(--line); }
+  .meta h3 { margin: 0; font-size: 16px; letter-spacing: -.01em; }
+  .meta p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+  .tags { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .tags span { font-family: var(--mono); font-size: 11px; padding: 2px 7px; border-radius: 99px; background: #f1f2f0; color: var(--muted); }
+
+  /* Settings drawer inside a window */
+  .settings {
+    position: absolute; top: 10px; right: 10px; z-index: 3; width: 230px;
+    background: rgba(255,255,255,.9); backdrop-filter: blur(8px);
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+    font-family: var(--mono); font-size: 11px;
+    display: none;
+  }
+  .settings.open { display: block; }
+  .settings label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 5px 0; }
+  .settings input[type=range] { width: 100px; }
+  .settings select { font: inherit; }
+  .settings output { width: 30px; text-align: right; opacity: .7; }
+
+  /* Empty slot */
+  .window.empty .stage {
+    display: grid; place-items: center; background:
+      repeating-linear-gradient(45deg, transparent 0 10px, rgba(0,0,0,.025) 10px 20px), #f7f8f6;
+    color: var(--muted); font-family: var(--mono); font-size: 13px;
+  }
+  .window.empty .stage span { border: 1px dashed rgba(0,0,0,.2); padding: 8px 14px; border-radius: 8px; }
+
+  /* ---------- Experiment 01: pixel trail ---------- */
+  .pt-hero {
+    position: absolute; inset: 0; display: grid; place-items: center; text-align: center;
+    user-select: none; z-index: 0; pointer-events: none;
+  }
+  .pt-hero h2 { font-size: clamp(28px, 4.5vw, 56px); letter-spacing: -.04em; line-height: .9; margin: 0; }
+  .pt-layer { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+  .pt-stage { cursor: crosshair; }
+  .px {
+    position: absolute; width: var(--cell, 24px); height: var(--cell, 24px);
+    display: grid; place-items: center;
+    font-family: var(--mono); font-size: calc(var(--cell, 24px) * .45); font-weight: 700; color: #1c1f1d;
+    will-change: transform, opacity;
+    animation: pop-in 90ms steps(2, end) both;
+  }
+  .px.dot { width: 5px; height: 5px; animation: none; }
+  .px.out { animation: pop-out 260ms steps(3, end) forwards; }
+  @keyframes pop-in  { from { transform: scale(.4); } to { transform: scale(1); } }
+  @keyframes pop-out { to { transform: scale(.2); opacity: 0; } }
+
+  /* ---------- Experiment 02: bot head ---------- */
+  .bot-stage {
+    --eye: #7df9ff;
+    --face: #0b0d12;
+    display: grid; place-items: center;
+    background: radial-gradient(120% 90% at 50% 40%, #2a2f3a 0%, #14171e 60%, #0c0e12 100%);
+    cursor: pointer;
+  }
+  .bot {
+    position: relative; width: 46%; max-width: 300px; aspect-ratio: 1.15 / 1;
+    transform-style: preserve-3d;
+    will-change: transform;
+  }
+  .bot-head {
+    position: absolute; inset: 0;
+    border-radius: 38% 38% 34% 34% / 44% 44% 36% 36%;
+    background:
+      radial-gradient(80% 60% at 35% 20%, rgba(255,255,255,.9), transparent 60%),
+      linear-gradient(160deg, #f4f5f7 0%, #c9ccd3 55%, #9aa0aa 100%);
+    box-shadow:
+      inset 0 -10px 24px rgba(0,0,0,.25),
+      inset 0 6px 10px rgba(255,255,255,.7),
+      0 30px 50px -20px rgba(0,0,0,.7);
+    padding: 11%;
+  }
+  .bot-face {
+    position: relative; width: 100%; height: 100%;
+    border-radius: 34% 34% 30% 30% / 40% 40% 34% 34%;
+    background: radial-gradient(90% 80% at 50% 30%, #1a1e27 0%, var(--face) 70%);
+    box-shadow: inset 0 4px 14px rgba(0,0,0,.9), inset 0 -2px 0 rgba(255,255,255,.08), 0 1px 0 rgba(255,255,255,.6);
+    overflow: hidden;
+  }
+  .bot-face::after { /* glass reflection */
+    content: ""; position: absolute; inset: 6% 10% auto 14%; height: 30%;
+    border-radius: 50%;
+    background: linear-gradient(180deg, rgba(255,255,255,.10), transparent);
+    pointer-events: none;
+  }
+  .bot-eyes {
+    position: absolute; inset: 0;
+    display: flex; justify-content: center; align-items: center; gap: 18%;
+    will-change: transform;
+  }
+  .bot-eye {
+    position: relative; width: 17%; height: 42%;
+    border-radius: 999px;
+    background: var(--eye);
+    box-shadow: 0 0 12px var(--eye), 0 0 34px color-mix(in srgb, var(--eye) 60%, transparent);
+    transition: height .18s cubic-bezier(.3,1.6,.5,1), width .18s, border-radius .18s, transform .18s;
+    overflow: hidden;
+  }
+  .bot-eye b { /* highlight */
+    position: absolute; top: 14%; left: 22%; width: 30%; height: 18%; border-radius: 50%;
+    background: rgba(255,255,255,.85);
+  }
+  /* lids (face-colored masks) */
+  .bot-eye::before, .bot-eye::after {
+    content: ""; position: absolute; left: -30%; right: -30%; height: 100%;
+    background: var(--face);
+    transition: transform .2s cubic-bezier(.3,1.4,.5,1);
+  }
+  .bot-eye::before { top: 0; transform: translateY(-101%); }                         /* top lid */
+  .bot-eye::after  { bottom: 0; transform: translateY(101%); border-radius: 50% 50% 0 0; } /* bottom lid (smile) */
+
+  .bot-mouth {
+    position: absolute; left: 50%; bottom: 14%; width: 14%; height: 4%;
+    transform: translateX(-50%);
+    border-radius: 99px; background: var(--eye); opacity: .0;
+    box-shadow: 0 0 10px var(--eye);
+    transition: all .2s cubic-bezier(.3,1.4,.5,1);
+  }
+
+  .bot-ear {
+    position: absolute; top: 36%; width: 9%; height: 30%;
+    border-radius: 40%;
+    background: linear-gradient(180deg, #d9dce2, #8f95a0);
+    box-shadow: inset 0 2px 4px rgba(255,255,255,.6), 0 6px 14px -6px rgba(0,0,0,.6);
+  }
+  .bot-ear.left { left: -5%; }
+  .bot-ear.right { right: -5%; }
+  .bot-antenna {
+    position: absolute; left: 50%; top: -16%; width: 3%; height: 18%;
+    transform: translateX(-50%); transform-origin: bottom center;
+    background: linear-gradient(90deg, #8f95a0, #d9dce2);
+    border-radius: 4px;
+    will-change: transform;
+  }
+  .bot-antenna i {
+    position: absolute; left: 50%; top: -14px; width: 16px; height: 16px; margin-left: -8px;
+    border-radius: 50%; background: var(--eye);
+    box-shadow: 0 0 10px var(--eye), 0 0 24px var(--eye);
+    animation: ping 2.4s ease-in-out infinite;
+  }
+  @keyframes ping { 50% { opacity: .45; transform: scale(.85); } }
+
+  .bot-mood {
+    position: absolute; left: 14px; bottom: 12px;
+    font-family: var(--mono); font-size: 11px; color: rgba(255,255,255,.45);
+    letter-spacing: .06em; text-transform: uppercase;
+  }
+
+  /* ---- moods ---- */
+  .bot.blink .bot-eye { height: 4% !important; }
+
+  .bot[data-mood="happy"] .bot-eye::after { transform: translateY(45%); }
+  .bot[data-mood="happy"] .bot-eye { height: 36%; }
+  .bot[data-mood="happy"] .bot-mouth { opacity: 1; width: 22%; height: 10%; border-radius: 0 0 99px 99px; }
+
+  .bot[data-mood="surprised"] .bot-eye { width: 22%; height: 50%; border-radius: 50%; }
+  .bot[data-mood="surprised"] .bot-mouth { opacity: 1; width: 9%; height: 11%; border-radius: 50%; }
+
+  .bot[data-mood="angry"] .bot-eye.left::before  { transform: translateY(-58%) rotate(22deg); }
+  .bot[data-mood="angry"] .bot-eye.right::before { transform: translateY(-58%) rotate(-22deg); }
+  .bot[data-mood="angry"] .bot-mouth { opacity: 1; width: 20%; height: 3%; }
+  .bot[data-mood="angry"] { --eye-tint: 1; }
+
+  .bot[data-mood="sleepy"] .bot-eye::before { transform: translateY(-38%); }
+  .bot[data-mood="sleepy"] .bot-eye { height: 30%; }
+  .bot[data-mood="sleepy"] .bot-antenna i { animation-duration: 5s; opacity: .4; }
+
+  .bot[data-mood="suspicious"] .bot-eye::before { transform: translateY(-62%); }
+  .bot[data-mood="suspicious"] .bot-eye::after  { transform: translateY(70%); border-radius: 0; }
+  .bot[data-mood="suspicious"] .bot-mouth { opacity: .8; width: 10%; height: 3%; transform: translateX(-10%); }
+
+  .bot.bounce { animation: bounce .45s cubic-bezier(.3,1.8,.5,1); }
+  @keyframes bounce { 30% { scale: 1.06 .94; } 60% { scale: .97 1.04; } }
+
+  /* ---------- Experiment 03: LED matrix ---------- */
+  .led-stage { background: #050505; cursor: cell; touch-action: none; }
+  .led-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+  /* ---------- Experiment 04: switches & knobs ---------- */
+  .cp-stage {
+    container-type: size;
+    --plate: linear-gradient(180deg, #e4e6e9, #b9bdc3);
+    --plate-ink: #2b2e33;
+    --accent: #ff6a00;
+    background: #26282c;
+    display: grid; place-items: center;
+  }
+  .cp-stage[data-finish="cream"] { --plate: linear-gradient(180deg, #f1e9d6, #d9cdb0); --plate-ink: #3b3326; --accent: #e0461b; }
+  .cp-stage[data-finish="black"] { --plate: linear-gradient(180deg, #2c2e33, #17181b); --plate-ink: #d7d9dd; --accent: #ffb300; }
+
+  .cp-panel {
+    position: relative; width: 94cqw; height: 88cqh;
+    border-radius: 2.2cqw;
+    background:
+      repeating-linear-gradient(90deg, rgba(255,255,255,.05) 0 1px, transparent 1px 3px),
+      var(--plate);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.6), inset 0 -2px 6px rgba(0,0,0,.25), 0 10px 30px -10px rgba(0,0,0,.8);
+    display: grid;
+    grid-template-columns: 1.25fr 1.15fr .85fr;
+    grid-template-rows: auto 1fr auto auto;
+    grid-template-areas:
+      "lcd    lcd     lcd"
+      "knobs  toggles right"
+      "faders faders  right"
+      "tape   tape    right";
+    gap: 2cqh 2.5cqw;
+    padding: 4.5cqh 4.5cqw;
+    color: var(--plate-ink);
+    font-family: var(--mono);
+    user-select: none;
+  }
+  .screw {
+    position: absolute; width: 1.8cqw; height: 1.8cqw; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #fff, #8d929a 70%);
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,.3), 0 1px 1px rgba(255,255,255,.4);
+  }
+  .screw::after { content: ""; position: absolute; left: 15%; right: 15%; top: 45%; height: 10%; background: rgba(0,0,0,.45); transform: rotate(var(--r, 30deg)); }
+  .screw.tl { left: 1.6cqw; top: 1.6cqw; } .screw.tr { right: 1.6cqw; top: 1.6cqw; --r: -20deg; }
+  .screw.bl { left: 1.6cqw; bottom: 1.6cqw; --r: 75deg; } .screw.br { right: 1.6cqw; bottom: 1.6cqw; --r: 10deg; }
+
+  .cp-label { font-size: max(9px, 1.5cqw); letter-spacing: .12em; font-weight: 700; opacity: .75; }
+
+  /* LCD */
+  .cp-knobs { grid-area: knobs; } .cp-toggles { grid-area: toggles; } .cp-right { grid-area: right; }
+  .cp-lcd {
+    grid-area: lcd;
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 1.4cqh 2cqw; border-radius: 1cqw;
+    background: linear-gradient(180deg, #9fb36a, #b8cc7f);
+    box-shadow: inset 0 2px 6px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.5);
+    color: #1f2a10; font-size: max(11px, 2.4cqw); font-weight: 700; letter-spacing: .1em;
+    text-shadow: 1px 1px 0 rgba(0,0,0,.12);
+    transition: filter .3s, opacity .3s;
+  }
+  .cp-stage.off .cp-lcd { filter: brightness(.45) saturate(.3); }
+  .cp-stage.off .cp-lcd span { opacity: 0; }
+
+  /* Knobs */
+  .cp-knobs { display: flex; justify-content: space-around; align-items: center; }
+  .cp-knob-wrap, .cp-toggle-wrap, .cp-btn-wrap { display: flex; flex-direction: column; align-items: center; gap: 1.2cqh; }
+  /*
+    Knob = stacked layers. Only .cp-rot (knurled grip) and .cp-ptr (indicator)
+    rotate. Shadow (.cp-skirt), lighting (.cp-shade) and the brushed cap
+    (.cp-face) stay still, so the light source never spins with the knob.
+  */
+  .cp-knob {
+    --a: 0deg;
+    position: relative; width: 17cqw; aspect-ratio: 1; cursor: ns-resize; touch-action: none; outline: none;
+  }
+  .cp-knob > div { position: absolute; border-radius: 50%; }
+
+  /* scale: ticks generated by JS, one per detent */
+  .cp-scale { inset: 0; border-radius: 0 !important; }
+  .cp-tick {
+    position: absolute; left: 50%; top: 0; bottom: 0; width: 0;
+    transform: rotate(var(--t));
+  }
+  .cp-tick::before {
+    content: ""; position: absolute; top: 3%; left: -.5px; width: 1px; height: 5%;
+    background: var(--plate-ink); opacity: .45; border-radius: 1px;
+    transition: background .1s, opacity .1s, box-shadow .1s;
+  }
+  .cp-tick.major::before { left: -1px; width: 2px; height: 8%; top: 1%; opacity: .75; }
+  .cp-tick.on::before { background: var(--accent); opacity: 1; box-shadow: 0 0 4px var(--accent); }
+  .cp-stage.off .cp-tick.on::before { background: var(--plate-ink); opacity: .45; box-shadow: none; }
+  .cp-tick b {
+    position: absolute; top: -6%; left: 0; transform: translateX(-50%) rotate(calc(-1 * var(--t)));
+    font-size: max(8px, 1.2cqw); font-weight: 700; opacity: .7;
+  }
+  .cp-tick.on.cur b { color: var(--accent); opacity: 1; }
+  .cp-stage.off .cp-tick b { color: inherit !important; opacity: .5; }
+
+  .cp-skirt { /* static base + cast shadow, light from above */
+    inset: 17%;
+    background: #141518;
+    box-shadow:
+      0 1.4cqw 1.8cqw -.4cqw rgba(0,0,0,.55),
+      0 .5cqw .6cqw rgba(0,0,0,.35),
+      0 .15cqw 0 rgba(0,0,0,.5);
+  }
+  .cp-rot { /* rotating knurled grip */
+    inset: 17%;
+    background: repeating-conic-gradient(#1d1f23 0 2.5deg, #3d4047 2.5deg 5deg);
+    transform: rotate(var(--a));
+  }
+  .cp-shade { /* static lighting over the grip */
+    inset: 17%;
+    background:
+      linear-gradient(180deg, rgba(255,255,255,.28) 0%, rgba(255,255,255,0) 35%, rgba(0,0,0,0) 60%, rgba(0,0,0,.45) 100%);
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,.5), inset 0 1px 1px rgba(255,255,255,.35);
+    pointer-events: none;
+  }
+  .cp-face { /* static brushed-aluminium cap: radial brushing reflects as fixed bright wedges */
+    inset: 26%;
+    background:
+      radial-gradient(circle at 50% 35%, rgba(255,255,255,.35), transparent 60%),
+      conic-gradient(from 20deg, #8e939b, #f2f3f5 10%, #9aa0a8 22%, #c5c9ce 34%, #7d828a 50%, #eef0f2 62%, #959aa2 74%, #cdd0d4 86%, #8e939b);
+    box-shadow:
+      inset 0 1px 1px rgba(255,255,255,.9),
+      inset 0 -1px 2px rgba(0,0,0,.35),
+      0 1px 2px rgba(0,0,0,.6);
+  }
+  .cp-stage[data-finish="black"] .cp-face { filter: brightness(.55) contrast(1.1); }
+  .cp-ptr { inset: 26%; transform: rotate(var(--a)); pointer-events: none; }
+  .cp-ptr i { /* engraved indicator: no offset shadows, so nothing looks wrong when rotated */
+    position: absolute; left: 50%; top: 5%; width: 7%; height: 32%; margin-left: -3.5%;
+    border-radius: 99px; background: #17181b;
+  }
+  .cp-knob.stepped .cp-rot, .cp-knob.stepped .cp-ptr { transition: transform .14s cubic-bezier(.3,1.7,.5,1); }
+  .cp-knob:focus-visible .cp-skirt { outline: 2px solid var(--accent); outline-offset: 4px; }
+
+  /* Toggle switches */
+  .cp-toggles { display: flex; justify-content: space-around; align-items: center; }
+  .cp-led {
+    width: 1.9cqw; height: 1.9cqw; border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, #7a2020, #2a0808 70%);
+    box-shadow: 0 0 0 .35cqw #2a2c30, 0 0 0 .45cqw rgba(255,255,255,.35), inset 0 1px 2px rgba(0,0,0,.7);
+    --glow: #ff2a2a;
+    transition: background .08s, box-shadow .08s;
+  }
+  .cp-led.amber { --glow: #ffb000; background: radial-gradient(circle at 40% 35%, #6b4a10, #2a1d04 70%); }
+  .cp-led.lit {
+    background: radial-gradient(circle at 40% 35%, #fff 0 12%, var(--glow) 45%, color-mix(in srgb, var(--glow) 60%, #000));
+    box-shadow: 0 0 0 .35cqw #2a2c30, 0 0 0 .45cqw rgba(255,255,255,.35), 0 0 8px var(--glow), 0 0 18px var(--glow);
+  }
+
+  /* Toggle: chrome washer + hex nut + tapered bat lever with a cast shadow */
+  .cp-toggle {
+    --len: 5.6cqw;
+    position: relative; width: 8cqw; height: 19cqh; border: 0; padding: 0; background: none; cursor: pointer;
+    font-family: var(--mono); color: var(--plate-ink);
+  }
+  .cp-toggle .lbl {
+    position: absolute; left: 0; right: 0; font-size: max(7px, 1.05cqw); font-weight: 700; letter-spacing: .1em;
+    opacity: .4; transition: opacity .1s;
+  }
+  .cp-toggle .lbl.on { top: -1cqh; } .cp-toggle .lbl.off { bottom: -1cqh; }
+  .cp-toggle[aria-pressed="true"] .lbl.on, .cp-toggle[aria-pressed="false"] .lbl.off { opacity: .9; }
+
+  .cp-toggle .washer, .cp-toggle .nut, .cp-toggle .lever, .cp-toggle .bat-shadow { position: absolute; left: 50%; top: 50%; }
+  .cp-toggle .washer {
+    width: 6.6cqw; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%;
+    background: conic-gradient(from 30deg, #9aa0a8, #f4f5f7, #a7adb5, #6f757e, #d9dce0, #8d939b, #9aa0a8);
+    box-shadow: 0 .4cqw .7cqw rgba(0,0,0,.4), inset 0 0 0 1px rgba(0,0,0,.25);
+  }
+  .cp-toggle .nut {
+    width: 4.6cqw; aspect-ratio: 1; transform: translate(-50%, -50%);
+    clip-path: polygon(25% 7%, 75% 7%, 100% 50%, 75% 93%, 25% 93%, 0 50%);
+    background:
+      linear-gradient(180deg, rgba(255,255,255,.6), transparent 45%, rgba(0,0,0,.35)),
+      linear-gradient(120deg, #e9ebee 0 33%, #b8bdc4 33% 66%, #8a9099 66%);
+  }
+  .cp-toggle .nut::after { /* threaded bushing */
+    content: ""; position: absolute; inset: 27%; border-radius: 50%;
+    background: radial-gradient(circle at 50% 50%, #3a3d42 0 35%, transparent 36%),
+                repeating-radial-gradient(circle, #c8ccd1 0 1px, #8a9099 1px 2px);
+    box-shadow: inset 0 1px 2px rgba(0,0,0,.6);
+  }
+  /* lever pivots at the bushing; scaleY flips it, passing "through" the viewer like a real bat */
+  .cp-toggle .lever {
+    width: 1.5cqw; height: var(--len); margin-left: -.75cqw; margin-top: calc(-1 * var(--len));
+    transform-origin: 50% 100%;
+    clip-path: polygon(22% 0, 78% 0, 100% 100%, 0 100%);
+    background: linear-gradient(90deg, #7d838c, #fbfbfc 38%, #c9cdd2 55%, #6f757e);
+    transform: scaleY(-1);
+    transition: transform .12s cubic-bezier(.5,1.9,.6,1);
+  }
+  .cp-toggle .lever::before { /* rounded tip */
+    content: ""; position: absolute; left: 50%; top: -1px; width: 60%; aspect-ratio: 1; transform: translate(-50%, -30%);
+    border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #9aa0a8 70%);
+  }
+  .cp-toggle .bat-shadow { /* light from top-left → shadow always falls down-right */
+    width: 1.5cqw; height: var(--len); margin-left: -.75cqw; margin-top: calc(-1 * var(--len));
+    transform-origin: 50% 100%;
+    background: rgba(0,0,0,.45); filter: blur(3px); border-radius: 99px;
+    transform: translate(.9cqw, .8cqw) scaleY(-.75) skewX(18deg);
+    transition: transform .12s cubic-bezier(.5,1.9,.6,1);
+  }
+  .cp-toggle[aria-pressed="true"] .lever { transform: scaleY(1); }
+  .cp-toggle[aria-pressed="true"] .bat-shadow { transform: translate(.9cqw, .8cqw) scaleY(.75) skewX(-18deg); }
+  .cp-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+
+  /* Faders */
+  /* Horizontal sliders, side by side above the tape keys */
+  .cp-faders { grid-area: faders; display: flex; gap: 3cqw; }
+  .cp-fader-wrap { flex: 1; display: flex; align-items: center; gap: 1.5cqw; }
+  .cp-fader-wrap .cp-label { width: 4.5cqw; }
+  .cp-fader {
+    --p: .5;
+    position: relative; flex: 1; height: 7cqh; cursor: ew-resize; touch-action: none; outline: none;
+  }
+  .cp-fader .slot {
+    position: absolute; top: 50%; left: 4%; right: 4%; height: .7cqw; margin-top: -.35cqw;
+    border-radius: 99px; background: #0b0b0d;
+    box-shadow: inset 0 1px 3px #000, 0 1px 0 rgba(255,255,255,.45);
+  }
+  .cp-fader .marks { position: absolute; inset: 0 4%; }
+  /* a mark = short line above + below the slot, drawn as one gradient */
+  .cp-fader .mark {
+    --c: var(--plate-ink);
+    position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -.5px;
+    background: linear-gradient(var(--c) 0 16%, transparent 16% 84%, var(--c) 84%);
+    opacity: .4;
+    transition: opacity .1s;
+  }
+  .cp-fader .mark.major { width: 2px; margin-left: -1px; opacity: .75;
+    background: linear-gradient(var(--c) 0 24%, transparent 24% 76%, var(--c) 76%); }
+  .cp-fader .mark.on { --c: var(--accent); opacity: 1; filter: drop-shadow(0 0 2px var(--accent)); }
+  .cp-stage.off .cp-fader .mark.on { --c: var(--plate-ink); opacity: .4; filter: none; }
+  .cp-fader .cap {
+    position: absolute; top: 50%; left: calc(4% + var(--p) * 92%);
+    width: 3.2cqw; height: 5.6cqh; transform: translate(-50%, -50%);
+    border-radius: .45cqw;
+    background:
+      repeating-linear-gradient(90deg, transparent 0 .3cqw, rgba(0,0,0,.35) .3cqw .38cqw, rgba(255,255,255,.08) .38cqw .44cqw),
+      linear-gradient(180deg, #55595f, #2a2c30 48%, #1b1c1f 52%, #3a3d42);
+    box-shadow: 0 .8cqh 1cqh -.2cqh rgba(0,0,0,.6), 0 .3cqh .3cqh rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  .cp-fader .cap::after { /* white index line */
+    content: ""; position: absolute; top: 10%; bottom: 10%; left: 50%; width: 2px; margin-left: -1px;
+    background: #f4f4f4; border-radius: 1px;
+  }
+  .cp-fader:focus-visible .cap { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  /* Cassette transport keys */
+  .cp-tape {
+    grid-area: tape; align-self: end;
+    display: flex; gap: .5cqw; padding: .7cqw .7cqw 1.2cqh;
+    background: linear-gradient(180deg, #121315, #1f2124);
+    border-radius: 1cqw;
+    box-shadow: inset 0 2px 5px rgba(0,0,0,.8), 0 1px 0 rgba(255,255,255,.4);
+  }
+  .cp-key {
+    --lift: 1.3cqh;
+    position: relative; flex: 1; height: 8cqh; border: 0; padding: 0; cursor: pointer;
+    border-radius: .45cqw .45cqw .3cqw .3cqw;
+    background: linear-gradient(180deg, #f6f7f8 0%, #dfe2e6 60%, #c8ccd2 100%);
+    color: #2a2c30;
+    display: grid; place-items: center;
+    transform: translateY(calc(-1 * var(--lift)));
+    box-shadow:
+      0 var(--lift) 0 #8a9099,                         /* key front face */
+      0 calc(var(--lift) + .3cqh) .6cqh rgba(0,0,0,.6),/* shadow in the slot */
+      inset 0 1px 0 #fff, inset 0 -1px 0 rgba(0,0,0,.15);
+    transition: transform .05s ease-out, box-shadow .05s ease-out, filter .1s;
+  }
+  .cp-key svg { width: 2.3cqw; height: 2.3cqw; fill: currentColor; }
+  .cp-key.rec svg { fill: #d4291a; }
+  .cp-key .lamp {
+    position: absolute; left: 30%; right: 30%; bottom: 12%; height: .5cqh; border-radius: 99px;
+    background: rgba(0,0,0,.18); transition: background .1s, box-shadow .1s;
+  }
+  /* latched: mechanically locked partway down */
+  .cp-key[aria-pressed="true"] {
+    --lift: .35cqh;
+    filter: brightness(.93);
+    box-shadow: 0 var(--lift) 0 #8a9099, 0 calc(var(--lift) + .1cqh) .2cqh rgba(0,0,0,.6), inset 0 2px 4px rgba(0,0,0,.18);
+  }
+  .cp-key[aria-pressed="true"] .lamp { background: #49e06a; box-shadow: 0 0 6px #49e06a; }
+  .cp-key.rec[aria-pressed="true"] .lamp { background: #ff3b2a; box-shadow: 0 0 6px #ff3b2a; }
+  .cp-key[data-key="pause"][aria-pressed="true"] .lamp { background: #ffb000; box-shadow: 0 0 6px #ffb000; }
+  .cp-stage.off .cp-key .lamp { background: rgba(0,0,0,.18) !important; box-shadow: none !important; }
+  /* finger on the key: bottomed out */
+  .cp-key.pressing {
+    --lift: 0cqh;
+    box-shadow: 0 0 0 #8a9099, 0 .1cqh .1cqh rgba(0,0,0,.6), inset 0 2px 5px rgba(0,0,0,.25);
+  }
+  .cp-key:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Right column */
+  .cp-right { display: flex; flex-direction: column; justify-content: space-around; align-items: center; }
+  .cp-rocker {
+    position: relative; width: 14cqw; height: 17cqh; border: 0; padding: 0; cursor: pointer;
+    border-radius: 1cqw; background: #111; perspective: 300px;
+    box-shadow: inset 0 0 0 .4cqw #222, 0 2px 0 rgba(255,255,255,.4);
+    font-family: var(--mono); font-weight: 700; font-size: max(11px, 2.2cqw);
+    transform-style: preserve-3d;
+  }
+  .cp-rocker::before {
+    content: ""; position: absolute; inset: .7cqw; border-radius: .6cqw;
+    background: linear-gradient(180deg, #e0301e 0 50%, #a81e12 50% 100%);
+    transform: rotateX(-14deg);
+    box-shadow: 0 -4px 6px rgba(0,0,0,.5);
+    transition: transform .12s cubic-bezier(.4,1.6,.5,1), background .12s, filter .2s;
+  }
+  .cp-rocker[aria-pressed="false"]::before {
+    background: linear-gradient(180deg, #a81e12 0 50%, #e0301e 50% 100%);
+    transform: rotateX(14deg); box-shadow: 0 4px 6px rgba(0,0,0,.5); filter: brightness(.7);
+  }
+  .cp-rocker[aria-pressed="true"]::before { filter: drop-shadow(0 0 6px rgba(255,60,30,.8)); }
+  .cp-rocker span { position: absolute; left: 0; right: 0; color: rgba(255,255,255,.9); z-index: 1; }
+  .cp-rocker .on { top: 18%; } .cp-rocker .off { bottom: 18%; }
+
+  .cp-buttons { display: flex; gap: 3cqw; }
+  .cp-push {
+    position: relative; width: 7cqw; aspect-ratio: 1; border: 0; padding: 0; cursor: pointer; border-radius: 50%;
+    background: radial-gradient(circle at 50% 50%, #2a2c30 62%, #8a9099 64%, #4b5058 100%);
+  }
+  .cp-push::before {
+    content: ""; position: absolute; inset: 14%; border-radius: 50%;
+    background: radial-gradient(circle at 40% 30%, #ff8a6a, #d32a12 60%, #8e1608);
+    box-shadow: 0 .6cqw 0 #6d1006, 0 .9cqw 6px rgba(0,0,0,.5);
+    transform: translateY(-.4cqw);
+    transition: transform .05s, box-shadow .05s;
+  }
+  .cp-push.latch::before { background: radial-gradient(circle at 40% 30%, #fff3c4, #e9b200 60%, #8d6a00); box-shadow: 0 .6cqw 0 #6b5000, 0 .9cqw 6px rgba(0,0,0,.5); }
+  .cp-push.down::before, .cp-push[aria-pressed="true"]::before {
+    transform: translateY(.1cqw); box-shadow: 0 .1cqw 0 #6d1006, 0 .2cqw 2px rgba(0,0,0,.5);
+  }
+  .cp-push.latch[aria-pressed="true"]::before {
+    box-shadow: 0 .1cqw 0 #6b5000, 0 0 12px #ffcc33, 0 0 24px rgba(255,200,0,.6);
+  }
+  .cp-push.down::after {
+    content: ""; position: absolute; inset: -20%; border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,80,40,.45), transparent 60%);
+    pointer-events: none;
+  }
+  .cp-stage .settings { color: var(--ink); }
+
+  @media (max-width: 600px) {
+    header.site, .grid { padding-left: 16px; padding-right: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="site">
+  <div>
+    <h1>Experiments</h1>
+    <p>Small HTML, CSS and JS studies — interactions, effects, and ideas worth trying.</p>
+  </div>
+  <div class="count" id="count"></div>
+</header>
+
+<section class="grid" id="projects">
+
+  <!-- 01 · Pixel trail -->
+  <article class="window" data-experiment="pixel-trail">
+    <div class="titlebar">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <span class="name">01 — pixel-trail.js</span>
+      <button class="toggle-settings" aria-pressed="false">settings</button>
+    </div>
+    <div class="stage pt-stage">
+      <div class="pt-hero"><h2>Move your<br>mouse.</h2></div>
+      <div class="pt-layer"></div>
+      <div class="settings">
+        <label>Cell <input data-k="cell" type="range" min="10" max="60" value="24"><output></output></label>
+        <label>Life ms <input data-k="life" type="range" min="100" max="2000" step="50" value="550"><output></output></label>
+        <label>Scatter <input data-k="scatter" type="range" min="0" max="6" value="2"><output></output></label>
+        <label>Glyph % <input data-k="glyph" type="range" min="0" max="100" value="30"><output></output></label>
+        <label>Dots % <input data-k="dots" type="range" min="0" max="100" value="25"><output></output></label>
+        <label>Palette
+          <select data-k="palette">
+            <option value="universe">Universe</option>
+            <option value="mono">Mono</option>
+            <option value="neon">Neon</option>
+            <option value="pastel">Pastel</option>
+          </select>
+        </label>
+        <label>Snap to grid <input data-k="snap" type="checkbox" checked></label>
+      </div>
+    </div>
+    <div class="meta">
+      <h3>Pixel trail</h3>
+      <p>Grid-snapped squares and code glyphs that follow the cursor and pop away.</p>
+      <div class="tags"><span>pointer</span><span>dom</span><span>css animation</span></div>
+    </div>
+  </article>
+
+  <!-- 02 · Bot head -->
+  <article class="window" data-experiment="bot-head">
+    <div class="titlebar">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <span class="name">02 — bot-head.js</span>
+      <button class="toggle-settings" aria-pressed="false">settings</button>
+    </div>
+    <div class="stage bot-stage">
+      <div class="bot">
+        <div class="bot-antenna"><i></i></div>
+        <div class="bot-ear left"></div>
+        <div class="bot-ear right"></div>
+        <div class="bot-head">
+          <div class="bot-face">
+            <div class="bot-eyes">
+              <div class="bot-eye left"><b></b></div>
+              <div class="bot-eye right"><b></b></div>
+            </div>
+            <div class="bot-mouth"></div>
+          </div>
+        </div>
+      </div>
+      <div class="bot-mood"></div>
+      <div class="settings">
+        <label>Mood
+          <select data-k="mood">
+            <option value="auto">Auto</option>
+            <option value="idle">Idle</option>
+            <option value="happy">Happy</option>
+            <option value="surprised">Surprised</option>
+            <option value="angry">Angry</option>
+            <option value="sleepy">Sleepy</option>
+            <option value="suspicious">Suspicious</option>
+          </select>
+        </label>
+        <label>Eye color <input data-k="color" type="color" value="#7df9ff"></label>
+        <label>Look range <input data-k="range" type="range" min="0" max="40" value="22"><output></output></label>
+        <label>Head tilt <input data-k="tilt" type="range" min="0" max="25" value="10"><output></output></label>
+        <label>Smoothing <input data-k="ease" type="range" min="2" max="30" value="12"><output></output></label>
+      </div>
+    </div>
+    <div class="meta">
+      <h3>Bot head</h3>
+      <p>A screen-faced robot whose eyes track your cursor across the page. Click it, flick the mouse fast, or leave it alone for a while.</p>
+      <div class="tags"><span>pointer</span><span>lerp</span><span>css states</span></div>
+    </div>
+  </article>
+
+  <!-- 03 · LED matrix -->
+  <article class="window" data-experiment="led-matrix">
+    <div class="titlebar">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <span class="name">03 — led-matrix.js</span>
+      <button class="led-clear">clear</button>
+      <button class="toggle-settings" aria-pressed="false">settings</button>
+    </div>
+    <div class="stage led-stage">
+      <canvas></canvas>
+      <div class="settings">
+        <label>Color <input data-k="color" type="color" value="#ff3b30"></label>
+        <label>Rainbow <input data-k="rainbow" type="checkbox"></label>
+        <label>LED pitch <input data-k="pitch" type="range" min="8" max="40" value="16"><output></output></label>
+        <label>Glow <input data-k="glow" type="range" min="0" max="30" value="12"><output></output></label>
+        <label>Fade ms <input data-k="fade" type="range" min="0" max="600" step="20" value="140"><output></output></label>
+        <label>Brush <input data-k="brush" type="range" min="1" max="4" value="1"><output></output></label>
+      </div>
+    </div>
+    <div class="meta">
+      <h3>LED matrix</h3>
+      <p>A black LED panel. Click to toggle a light, click and drag to draw. Start a drag on a lit LED to erase; right-click always erases.</p>
+      <div class="tags"><span>canvas</span><span>pointer capture</span><span>bresenham</span></div>
+    </div>
+  </article>
+
+  <!-- 04 · Switches & knobs -->
+  <article class="window" data-experiment="control-panel">
+    <div class="titlebar">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <span class="name">04 — control-panel.js</span>
+      <button class="toggle-settings" aria-pressed="false">settings</button>
+    </div>
+    <div class="stage cp-stage" data-finish="alu">
+      <div class="cp-panel">
+        <i class="screw tl"></i><i class="screw tr"></i><i class="screw bl"></i><i class="screw br"></i>
+
+        <div class="cp-lcd"><span class="cp-lcd-text">READY</span><span class="cp-lcd-val"></span></div>
+
+        <div class="cp-knobs">
+          <div class="cp-knob-wrap">
+            <div class="cp-knob" data-name="GAIN" data-value="0.35" data-detents="21" data-major="5" tabindex="0" role="slider" aria-label="Gain">
+              <div class="cp-scale"></div><div class="cp-skirt"></div><div class="cp-rot"></div><div class="cp-shade"></div><div class="cp-face"></div><div class="cp-ptr"><i></i></div>
+            </div>
+            <span class="cp-label">GAIN</span>
+          </div>
+          <div class="cp-knob-wrap">
+            <div class="cp-knob stepped" data-name="MODE" data-value="0.4" data-detents="6" data-labels="1,2,3,4,5,6" tabindex="0" role="slider" aria-label="Mode">
+              <div class="cp-scale"></div><div class="cp-skirt"></div><div class="cp-rot"></div><div class="cp-shade"></div><div class="cp-face"></div><div class="cp-ptr"><i></i></div>
+            </div>
+            <span class="cp-label">MODE</span>
+          </div>
+        </div>
+
+        <div class="cp-toggles">
+          <div class="cp-toggle-wrap"><i class="cp-led"></i><button class="cp-toggle" data-name="CH 1" aria-pressed="true"><span class="lbl on">ON</span><span class="lbl off">OFF</span><span class="washer"></span><span class="nut"></span><span class="bat-shadow"></span><span class="lever"></span></button><span class="cp-label">CH1</span></div>
+          <div class="cp-toggle-wrap"><i class="cp-led"></i><button class="cp-toggle" data-name="CH 2" aria-pressed="false"><span class="lbl on">ON</span><span class="lbl off">OFF</span><span class="washer"></span><span class="nut"></span><span class="bat-shadow"></span><span class="lever"></span></button><span class="cp-label">CH2</span></div>
+          <div class="cp-toggle-wrap"><i class="cp-led amber"></i><button class="cp-toggle" data-name="ARM" aria-pressed="false"><span class="lbl on">ON</span><span class="lbl off">OFF</span><span class="washer"></span><span class="nut"></span><span class="bat-shadow"></span><span class="lever"></span></button><span class="cp-label">ARM</span></div>
+        </div>
+
+        <div class="cp-faders">
+          <div class="cp-fader-wrap">
+            <span class="cp-label">VOL</span>
+            <div class="cp-fader" data-name="VOL" data-value="0.7" data-detents="11" data-major="5" tabindex="0" role="slider" aria-label="Volume">
+              <div class="slot"></div><div class="marks"></div><div class="cap"></div>
+            </div>
+          </div>
+          <div class="cp-fader-wrap">
+            <span class="cp-label">TONE</span>
+            <div class="cp-fader" data-name="TONE" data-value="0.5" data-detents="11" data-major="5" tabindex="0" role="slider" aria-label="Tone">
+              <div class="slot"></div><div class="marks"></div><div class="cap"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cp-tape">
+          <button class="cp-key play" data-key="play" aria-label="Play" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M7 5v14l12-7z"/></svg><i class="lamp"></i></button>
+          <button class="cp-key" data-key="pause" aria-label="Pause" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><i class="lamp"></i></button>
+          <button class="cp-key" data-key="stop" aria-label="Stop"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></svg></button>
+        </div>
+
+        <div class="cp-right">
+          <button class="cp-rocker" data-name="POWER" aria-pressed="true"><span class="on">I</span><span class="off">O</span></button>
+          <div class="cp-buttons">
+            <div class="cp-btn-wrap"><button class="cp-push" data-name="FIRE" data-mode="momentary"></button><span class="cp-label">FIRE</span></div>
+            <div class="cp-btn-wrap"><button class="cp-push latch" data-name="HOLD" data-mode="latch" aria-pressed="false"></button><span class="cp-label">HOLD</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="settings">
+        <label>Finish
+          <select data-k="finish">
+            <option value="alu">Aluminium</option>
+            <option value="cream">Cream</option>
+            <option value="black">Black</option>
+          </select>
+        </label>
+        <label>Click sound <input data-k="sound" type="checkbox" checked></label>
+      </div>
+    </div>
+    <div class="meta">
+      <h3>Switches &amp; knobs</h3>
+      <p>Tactile hardware controls. Drag knobs up/down (or scroll), double-click to reset. Slide the faders, flip toggles, rock the power switch, and press play / pause / stop — they latch down like a real tape deck.</p>
+      <div class="tags"><span>css 3d</span><span>pointer</span><span>web audio</span></div>
+    </div>
+  </article>
+
+  <!-- 05 · Empty slot -->
+  <article class="window empty" data-experiment="">
+    <div class="titlebar">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <span class="name">05 — untitled</span>
+    </div>
+    <div class="stage"><span>coming soon</span></div>
+    <div class="meta">
+      <h3>Untitled</h3>
+      <p>Next experiment goes here.</p>
+      <div class="tags"><span>tbd</span></div>
+    </div>
+  </article>
+
+</section>
+
+<script>
+/* ============================================================
+   Registry: each experiment is a function(windowEl) that mounts
+   into its card. Add a new <article data-experiment="name"> and
+   a matching EXPERIMENTS["name"] to add a project.
+   ============================================================ */
+const EXPERIMENTS = {};
+
+EXPERIMENTS['pixel-trail'] = (win) => {
+  const stage = win.querySelector('.stage');
+  const layer = win.querySelector('.pt-layer');
+
+  const PALETTES = {
+    universe: ['#c4a01c', '#c4a01c', '#c9580c', '#6a4bff', '#ff3d78', '#5fe07c', '#b38cff'],
+    mono:     ['#1c1f1d', '#3a3f3c', '#6b716d', '#a4aaa6'],
+    neon:     ['#00f0ff', '#ff00d4', '#faff00', '#39ff14', '#ff5f1f'],
+    pastel:   ['#ffd6e0', '#c1e1ff', '#d4f8c4', '#fff1b6', '#e2d1ff'],
+  };
+  const GLYPHS = ['~', '}', '{', '<', '>', '+', '*', '/', '#', '$', '_', '=', ';', '@', '&'];
+
+  // settings bound from the drawer
+  const cfg = {};
+  win.querySelectorAll('.settings [data-k]').forEach(el => {
+    const out = el.parentElement.querySelector('output');
+    const read = () => {
+      const k = el.dataset.k;
+      cfg[k] = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' ? el.value : Number(el.value);
+      if (out) out.textContent = el.value;
+      if (k === 'cell') stage.style.setProperty('--cell', cfg.cell + 'px');
+    };
+    el.addEventListener('input', read);
+    read();
+  });
+
+  const pick = arr => arr[(Math.random() * arr.length) | 0];
+  const live = new Map();
+
+  function schedule(el, ms) {
+    clearTimeout(el._t);
+    el.classList.remove('out');
+    el._t = setTimeout(() => {
+      el.classList.add('out');
+      el.addEventListener('animationend', () => {
+        if (el.dataset.key) live.delete(el.dataset.key);
+        el.remove();
+      }, { once: true });
+    }, ms);
+  }
+
+  function spawn(x, y, dot = false) {
+    const c = cfg.cell;
+    let px = x, py = y, key = null;
+    if (cfg.snap && !dot) {
+      const col = Math.floor(x / c), row = Math.floor(y / c);
+      key = col + ',' + row;
+      if (live.has(key)) return schedule(live.get(key), cfg.life);
+      px = col * c; py = row * c;
+    } else if (!dot) { px -= c / 2; py -= c / 2; }
+
+    const el = document.createElement('div');
+    el.className = 'px' + (dot ? ' dot' : '');
+    el.style.left = px + 'px';
+    el.style.top = py + 'px';
+    el.style.background = pick(PALETTES[cfg.palette]);
+    if (!dot && Math.random() * 100 < cfg.glyph) el.textContent = pick(GLYPHS);
+    layer.appendChild(el);
+    if (key) { el.dataset.key = key; live.set(key, el); }
+    schedule(el, dot ? cfg.life * .6 : cfg.life * (0.6 + Math.random() * 0.8));
+  }
+
+  const around = (x, y, min, max) => {
+    const r = cfg.cell * (min + Math.random() * (max - min));
+    const a = Math.random() * Math.PI * 2;
+    return [x + Math.cos(a) * r, y + Math.sin(a) * r];
+  };
+
+  let last = null;
+  stage.addEventListener('pointermove', e => {
+    if (e.target.closest('.settings')) { last = null; return; }
+    const r = stage.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    const from = last || { x, y };
+    const steps = Math.max(1, Math.ceil(Math.hypot(x - from.x, y - from.y) / (cfg.cell * 0.75)));
+
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const ix = from.x + (x - from.x) * t, iy = from.y + (y - from.y) * t;
+      spawn(ix, iy);
+      for (let s = 0; s < cfg.scatter; s++) if (Math.random() < 0.35) spawn(...around(ix, iy, 1, 4));
+      if (Math.random() * 100 < cfg.dots) spawn(...around(ix, iy, 2, 6), true);
+    }
+    last = { x, y };
+  });
+  stage.addEventListener('pointerleave', () => (last = null));
+};
+
+EXPERIMENTS['bot-head'] = (win) => {
+  const stage = win.querySelector('.stage');
+  const bot = win.querySelector('.bot');
+  const eyes = win.querySelector('.bot-eyes');
+  const antenna = win.querySelector('.bot-antenna');
+  const moodLabel = win.querySelector('.bot-mood');
+
+  const cfg = {};
+  win.querySelectorAll('.settings [data-k]').forEach(el => {
+    const out = el.parentElement.querySelector('output');
+    const read = () => {
+      const k = el.dataset.k;
+      cfg[k] = el.type === 'range' ? Number(el.value) : el.value;
+      if (out) out.textContent = el.value;
+      if (k === 'color') stage.style.setProperty('--eye', el.value);
+    };
+    el.addEventListener('input', read);
+    read();
+  });
+
+  // pointer is tracked on the whole page, so the bot watches you everywhere
+  const target = { x: 0, y: 0 };   // normalised -1..1 relative to the bot
+  const cur = { x: 0, y: 0 };
+  let speed = 0, lastMove = performance.now(), lastPt = null;
+  let tempMood = null, tempUntil = 0;
+
+  window.addEventListener('pointermove', e => {
+    const r = bot.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const dx = e.clientX - cx, dy = e.clientY - cy;
+    // soft clamp: far away saturates, close by stays responsive
+    const reach = Math.max(r.width, 200) * 1.5;
+    target.x = Math.tanh(dx / reach);
+    target.y = Math.tanh(dy / reach);
+
+    const now = performance.now();
+    if (lastPt) {
+      const v = Math.hypot(e.clientX - lastPt.x, e.clientY - lastPt.y) / Math.max(1, now - lastPt.t);
+      speed = speed * 0.8 + v * 0.2;
+    }
+    lastPt = { x: e.clientX, y: e.clientY, t: now };
+    lastMove = now;
+    if (bot.dataset.mood === 'sleepy' && cfg.mood === 'auto') flash('surprised', 700);
+  });
+
+  function flash(m, ms) { tempMood = m; tempUntil = performance.now() + ms; }
+
+  stage.addEventListener('click', e => {
+    if (e.target.closest('.settings')) return;
+    bot.classList.remove('bounce'); void bot.offsetWidth; bot.classList.add('bounce');
+    flash(Math.random() < 0.8 ? 'happy' : 'angry', 1400);
+  });
+
+  // blinking (double-blink sometimes)
+  const blink = () => {
+    bot.classList.add('blink');
+    setTimeout(() => bot.classList.remove('blink'), 110);
+  };
+  (function loopBlink() {
+    setTimeout(() => {
+      if (bot.dataset.mood !== 'sleepy') { blink(); if (Math.random() < 0.25) setTimeout(blink, 220); }
+      loopBlink();
+    }, 1800 + Math.random() * 3500);
+  })();
+
+  function autoMood(now) {
+    if (now < tempUntil) return tempMood;
+    const idleFor = now - lastMove;
+    if (idleFor > 6000) return 'sleepy';
+    if (speed > 3) return 'surprised';
+    const r = bot.getBoundingClientRect();
+    if (lastPt && lastPt.x > r.left && lastPt.x < r.right && lastPt.y > r.top && lastPt.y < r.bottom) return 'happy';
+    if (Math.abs(target.x) > 0.85 && Math.abs(target.y) < 0.4) return 'suspicious';
+    return 'idle';
+  }
+
+  function frame(now) {
+    speed *= 0.94;
+    const k = 1 / cfg.ease;
+    const sleeping = bot.dataset.mood === 'sleepy';
+    const tx = sleeping ? 0 : target.x, ty = sleeping ? 0.35 : target.y;
+    cur.x += (tx - cur.x) * k;
+    cur.y += (ty - cur.y) * k;
+
+    const R = cfg.range, T = cfg.tilt;
+    eyes.style.transform = `translate(${cur.x * R}%, ${cur.y * R * 1.2}%)`;
+    bot.style.transform =
+      `perspective(700px) rotateY(${cur.x * T}deg) rotateX(${-cur.y * T}deg) rotate(${cur.x * T * 0.25}deg) translate(${cur.x * 4}%, ${cur.y * 3}%)`;
+    antenna.style.transform = `translateX(-50%) rotate(${-cur.x * T * 1.6}deg)`;
+
+    const mood = cfg.mood === 'auto' ? autoMood(now) : cfg.mood;
+    if (bot.dataset.mood !== mood) {
+      bot.dataset.mood = mood;
+      moodLabel.textContent = '● ' + mood;
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+};
+
+EXPERIMENTS['led-matrix'] = (win) => {
+  const stage = win.querySelector('.stage');
+  const canvas = stage.querySelector('canvas');
+  const ctx = canvas.getContext('2d');
+
+  const cfg = {};
+  let cols = 0, rows = 0, offX = 0, offY = 0;
+  let on = new Uint8Array(0);        // target state
+  let lvl = new Float32Array(0);     // current brightness 0..1 (for fades)
+  let hue = [];                      // colour per LED
+  let W = 0, H = 0, dpr = 1;
+  let dirty = true, lastT = performance.now();
+
+  function build() {
+    const r = stage.getBoundingClientRect();
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = r.width; H = r.height;
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const p = cfg.pitch;
+    const nc = Math.floor(W / p), nr = Math.floor(H / p);
+    const nOn = new Uint8Array(nc * nr), nLvl = new Float32Array(nc * nr), nHue = new Array(nc * nr);
+    // keep the drawing centred when the grid size changes
+    const dc = Math.floor((nc - cols) / 2), dr = Math.floor((nr - rows) / 2);
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      const X = x + dc, Y = y + dr;
+      if (X < 0 || Y < 0 || X >= nc || Y >= nr) continue;
+      const i = y * cols + x, j = Y * nc + X;
+      nOn[j] = on[i]; nLvl[j] = lvl[i]; nHue[j] = hue[i];
+    }
+    cols = nc; rows = nr; on = nOn; lvl = nLvl; hue = nHue;
+    offX = (W - cols * p) / 2 + p / 2;
+    offY = (H - rows * p) / 2 + p / 2;
+    dirty = true;
+  }
+
+  win.querySelectorAll('.settings [data-k]').forEach(el => {
+    const out = el.parentElement.querySelector('output');
+    const read = () => {
+      const k = el.dataset.k;
+      cfg[k] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? Number(el.value) : el.value;
+      if (out) out.textContent = el.value;
+      if (k === 'pitch' && W) build();
+      dirty = true;
+    };
+    el.addEventListener('input', read);
+    read();
+  });
+
+  // ---- drawing ----
+  function frame(t) {
+    const dt = t - lastT; lastT = t;
+    const step = cfg.fade ? dt / cfg.fade : 1;
+    for (let i = 0; i < lvl.length; i++) {
+      const target = on[i];
+      if (lvl[i] !== target) {
+        lvl[i] = target ? Math.min(1, lvl[i] + step) : Math.max(0, lvl[i] - step * 0.7);
+        dirty = true;
+      }
+    }
+    if (dirty) { draw(); dirty = false; }
+    requestAnimationFrame(frame);
+  }
+
+  function draw() {
+    const p = cfg.pitch, rad = p * 0.36;
+    ctx.clearRect(0, 0, W, H);
+
+    // unlit LEDs
+    ctx.fillStyle = '#161616';
+    ctx.beginPath();
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      if (lvl[y * cols + x] > 0.98) continue;
+      const cx = offX + x * p, cy = offY + y * p;
+      ctx.moveTo(cx + rad, cy); ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    }
+    ctx.fill();
+
+    // lit LEDs: glow pass (additive) then core + hot centre
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < lvl.length; i++) {
+      const a = lvl[i]; if (a <= 0) continue;
+      const x = i % cols, y = (i / cols) | 0;
+      const cx = offX + x * p, cy = offY + y * p;
+      const c = hue[i] || cfg.color;
+      if (cfg.glow) {
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad + cfg.glow);
+        g.addColorStop(0, withAlpha(c, 0.55 * a));
+        g.addColorStop(1, withAlpha(c, 0));
+        ctx.fillStyle = g;
+        ctx.fillRect(cx - rad - cfg.glow, cy - rad - cfg.glow, (rad + cfg.glow) * 2, (rad + cfg.glow) * 2);
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    for (let i = 0; i < lvl.length; i++) {
+      const a = lvl[i]; if (a <= 0) continue;
+      const x = i % cols, y = (i / cols) | 0;
+      const cx = offX + x * p, cy = offY + y * p;
+      const c = hue[i] || cfg.color;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = c;
+      ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.55)';
+      ctx.beginPath(); ctx.arc(cx - rad * .25, cy - rad * .25, rad * .35, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  const rgbCache = {};
+  function withAlpha(c, a) {
+    let rgb = rgbCache[c];
+    if (!rgb) {
+      if (c.startsWith('hsl')) { ctx.fillStyle = c; c = ctx.fillStyle; } // normalise to #hex
+      const n = parseInt(c.slice(1), 16);
+      rgb = rgbCache[c] = `${n >> 16 & 255},${n >> 8 & 255},${n & 255}`;
+    }
+    return `rgba(${rgb},${a})`;
+  }
+
+  // ---- input ----
+  let painting = false, paintValue = 1, last = null;
+
+  const cellAt = e => {
+    const r = canvas.getBoundingClientRect(), p = cfg.pitch;
+    return [
+      Math.round((e.clientX - r.left - offX) / p),
+      Math.round((e.clientY - r.top - offY) / p),
+    ];
+  };
+
+  function set(x, y) {
+    const b = cfg.brush - 1;
+    for (let dy = -b; dy <= b; dy++) for (let dx = -b; dx <= b; dx++) {
+      if (b && dx * dx + dy * dy > b * b + b) continue; // roundish brush
+      const X = x + dx, Y = y + dy;
+      if (X < 0 || Y < 0 || X >= cols || Y >= rows) continue;
+      const i = Y * cols + X;
+      if (on[i] === paintValue) continue;
+      on[i] = paintValue;
+      if (paintValue) hue[i] = cfg.rainbow
+        ? `hsl(${(performance.now() / 8 + X * 4) % 360} 100% 55%)`
+        : cfg.color;
+    }
+  }
+
+  // walk every cell between two points so fast drags leave no gaps
+  function line(x0, y0, x1, y1) {
+    const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0);
+    const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy;
+    for (;;) {
+      set(x0, y0);
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+  }
+
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('pointerdown', e => {
+    const [x, y] = cellAt(e);
+    if (x < 0 || y < 0 || x >= cols || y >= rows) return;
+    canvas.setPointerCapture(e.pointerId);
+    painting = true;
+    // start on a lit LED → erase mode; right button → always erase
+    paintValue = e.button === 2 ? 0 : on[y * cols + x] ? 0 : 1;
+    set(x, y);
+    last = [x, y];
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!painting) return;
+    const [x, y] = cellAt(e);
+    if (x === last[0] && y === last[1]) return;
+    line(last[0], last[1], x, y);
+    last = [x, y];
+  });
+  const stop = () => { painting = false; last = null; };
+  canvas.addEventListener('pointerup', stop);
+  canvas.addEventListener('pointercancel', stop);
+
+  win.querySelector('.led-clear').addEventListener('click', () => on.fill(0));
+
+  new ResizeObserver(build).observe(stage);
+  build();
+  requestAnimationFrame(frame);
+};
+
+EXPERIMENTS['control-panel'] = (win) => {
+  const stage = win.querySelector('.stage');
+  const lcdText = win.querySelector('.cp-lcd-text');
+  const lcdVal = win.querySelector('.cp-lcd-val');
+  const cfg = {};
+
+  win.querySelectorAll('.settings [data-k]').forEach(el => {
+    const read = () => {
+      cfg[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value;
+      if (el.dataset.k === 'finish') stage.dataset.finish = el.value;
+    };
+    el.addEventListener('input', read);
+    read();
+  });
+
+  // ---- tiny synthesised click sounds ----
+  let ac;
+  const audio = () => (ac ||= new (window.AudioContext || window.webkitAudioContext)());
+
+  // filtered noise burst — the "click" part of any mechanical sound
+  function click(pitch = 1, len = 0.03, vol = 0.35, delay = 0) {
+    if (!cfg.sound) return;
+    const a = audio(), t0 = a.currentTime + delay;
+    const n = Math.floor(a.sampleRate * len);
+    const buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 6);
+    const src = a.createBufferSource(); src.buffer = buf;
+    const f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2400 * pitch; f.Q.value = 1.2;
+    const g = a.createGain(); g.gain.value = vol;
+    src.connect(f).connect(g).connect(a.destination);
+    src.start(t0);
+  }
+  // short pitched body resonance — makes heavier parts sound heavier
+  function thump(freq = 180, len = 0.06, vol = 0.3, delay = 0) {
+    if (!cfg.sound) return;
+    const a = audio(), t0 = a.currentTime + delay;
+    const o = a.createOscillator(), g = a.createGain();
+    o.frequency.setValueAtTime(freq, t0);
+    o.frequency.exponentialRampToValueAtTime(freq * 0.5, t0 + len);
+    g.gain.setValueAtTime(vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + len);
+    o.connect(g).connect(a.destination);
+    o.start(t0); o.stop(t0 + len);
+  }
+  // smooth knob detent: tiny, bright, pitch rises with value
+  const tick = (p, delay) => click(2.6 * p, 0.006, 0.12, delay);
+  // stepped selector: chunky rotary-switch clunk
+  const clunk = (delay) => { click(1.1, 0.025, 0.35, delay); thump(240, 0.05, 0.22, delay); };
+
+  // LCD: shows the last control touched for a moment, then falls back to
+  // the tape status (or READY).
+  let lcdTimer, showing = false;
+  const tape = { mode: 'stop', pause: false, counter: 0 };
+  function idle() {
+    showing = false;
+    if (tape.mode === 'stop') { lcdText.textContent = 'READY'; lcdVal.textContent = ''; return; }
+    lcdText.textContent = tape.pause ? '❚❚ PAUSE' : '▶ PLAY';
+    lcdVal.textContent = String(Math.floor(tape.counter) % 10000).padStart(4, '0');
+  }
+  function show(name, val) {
+    if (stage.classList.contains('off') && name !== 'POWER') return;
+    showing = true;
+    lcdText.textContent = name;
+    lcdVal.textContent = val;
+    clearTimeout(lcdTimer);
+    lcdTimer = setTimeout(idle, 1800);
+  }
+
+  // ---- knobs ----
+  // Each knob has N detents. One tick mark per detent, one click per detent
+  // crossed — so what you see and what you hear always line up.
+  win.querySelectorAll('.cp-knob').forEach(knob => {
+    const detents = Number(knob.dataset.detents) || 11;
+    const major = Number(knob.dataset.major) || 1;
+    const labels = knob.dataset.labels ? knob.dataset.labels.split(',') : null;
+    const stepped = knob.classList.contains('stepped');
+    const initial = Number(knob.dataset.value);
+    const last = detents - 1;
+    let v = initial;
+
+    // build tick marks
+    const scale = knob.querySelector('.cp-scale');
+    const ticks = [];
+    for (let i = 0; i < detents; i++) {
+      const t = document.createElement('span');
+      t.className = 'cp-tick' + (i % major === 0 || i === last ? ' major' : '');
+      t.style.setProperty('--t', (-135 + (i / last) * 270) + 'deg');
+      if (labels) t.innerHTML = `<b>${labels[i] ?? ''}</b>`;
+      scale.appendChild(t);
+      ticks.push(t);
+    }
+
+    const detentOf = val => Math.round(val * last);
+    let lastDetent = detentOf(v);
+
+    const render = (silent) => {
+      const d = detentOf(v);
+      const shown = stepped ? d / last : v;
+      knob.style.setProperty('--a', (-135 + shown * 270) + 'deg');
+      ticks.forEach((t, i) => { t.classList.toggle('on', i <= d); t.classList.toggle('cur', i === d); });
+      knob.setAttribute('aria-valuenow', stepped ? d + 1 : Math.round(v * 100));
+
+      if (d !== lastDetent && !silent) {
+        // one click per detent crossed, spaced out so a fast spin sounds like a ratchet
+        const crossed = Math.abs(d - lastDetent);
+        const dir = Math.sign(d - lastDetent);
+        for (let k = 1; k <= crossed; k++) {
+          const at = lastDetent + dir * k;
+          stepped
+            ? clunk((k - 1) * 0.035)
+            : tick(0.85 + (at / last) * 0.5, (k - 1) * 0.018);
+        }
+      }
+      lastDetent = d;
+      if (silent) return;
+      show(knob.dataset.name, stepped
+        ? (labels ? labels[d] : d + 1) + ' / ' + detents
+        : String(Math.round(v * 100)).padStart(3, ' ') + '%');
+    };
+    const set = (nv) => { v = Math.min(1, Math.max(0, nv)); render(); };
+
+    let startY, startV;
+    knob.addEventListener('pointerdown', e => {
+      knob.setPointerCapture(e.pointerId); knob.focus();
+      startY = e.clientY; startV = v;
+    });
+    knob.addEventListener('pointermove', e => {
+      if (startY == null) return;
+      const fine = e.shiftKey ? 0.25 : 1;
+      set(startV + (startY - e.clientY) / 180 * fine);
+    });
+    const end = () => (startY = null);
+    knob.addEventListener('pointerup', end);
+    knob.addEventListener('pointercancel', end);
+    knob.addEventListener('wheel', e => {
+      e.preventDefault();
+      set(v + (stepped ? Math.sign(-e.deltaY) / last : -e.deltaY / 1500));
+    }, { passive: false });
+    knob.addEventListener('dblclick', () => set(initial));
+    knob.addEventListener('keydown', e => {
+      const d = 1 / last;
+      if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { set(v + d); e.preventDefault(); }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { set(v - d); e.preventDefault(); }
+    });
+    render(true);
+  });
+
+  // ---- toggles ----
+  win.querySelectorAll('.cp-toggle').forEach(t => {
+    const led = t.parentElement.querySelector('.cp-led');
+    const sync = () => led.classList.toggle('lit', t.getAttribute('aria-pressed') === 'true' && !stage.classList.contains('off'));
+    t._sync = sync;
+    t.addEventListener('click', () => {
+      const on = t.getAttribute('aria-pressed') !== 'true';
+      t.setAttribute('aria-pressed', on);
+      // snappy spring toggle: sharp click + small metal ping
+      click(on ? 1.3 : 1.1, 0.02, 0.5);
+      thump(on ? 900 : 780, 0.03, 0.08);
+      sync();
+      show(t.dataset.name, on ? 'ON' : 'OFF');
+    });
+    sync();
+  });
+
+  // ---- faders ----
+  // Same rule as the knobs: one scale mark per detent, one tick per mark crossed.
+  win.querySelectorAll('.cp-fader').forEach(fader => {
+    const detents = Number(fader.dataset.detents) || 11;
+    const major = Number(fader.dataset.major) || 5;
+    const last = detents - 1;
+    const initial = Number(fader.dataset.value);
+    let v = initial;
+
+    const marksEl = fader.querySelector('.marks');
+    const marks = [];
+    for (let i = 0; i < detents; i++) {
+      const m = document.createElement('span');
+      m.className = 'mark' + (i % major === 0 ? ' major' : '');
+      m.style.left = (i / last * 100) + '%';
+      marksEl.appendChild(m);
+      marks.push(m);
+    }
+
+    const detentOf = val => Math.round(val * last);
+    let lastDetent = detentOf(v);
+
+    const render = (silent) => {
+      const d = detentOf(v);
+      fader.style.setProperty('--p', v);
+      marks.forEach((m, i) => m.classList.toggle('on', i <= d));
+      fader.setAttribute('aria-valuenow', Math.round(v * 100));
+      if (silent) { lastDetent = d; return; }
+      if (d !== lastDetent) {
+        const crossed = Math.abs(d - lastDetent), dir = Math.sign(d - lastDetent);
+        // slider detent: softer & lower than the knob ticks — a plastic slide bump
+        for (let k = 1; k <= crossed; k++) {
+          const at = lastDetent + dir * k;
+          click(1.5 + (at / last) * 0.6, 0.01, 0.16, (k - 1) * 0.02);
+        }
+        lastDetent = d;
+      }
+      show(fader.dataset.name, String(Math.round(v * 100)).padStart(3, ' ') + '%');
+    };
+    const set = nv => { v = Math.min(1, Math.max(0, nv)); render(); };
+
+    let startX = null, startV;
+    fader.addEventListener('pointerdown', e => {
+      fader.setPointerCapture(e.pointerId); fader.focus();
+      const track = marksEl.getBoundingClientRect();
+      // clicking the track (not the cap) jumps the cap there first
+      if (!e.target.closest('.cap')) set((e.clientX - track.left) / track.width);
+      startX = e.clientX; startV = v;
+    });
+    fader.addEventListener('pointermove', e => {
+      if (startX == null) return;
+      const w = marksEl.getBoundingClientRect().width;
+      set(startV + (e.clientX - startX) / w * (e.shiftKey ? 0.25 : 1));
+    });
+    const end = () => (startX = null);
+    fader.addEventListener('pointerup', end);
+    fader.addEventListener('pointercancel', end);
+    fader.addEventListener('wheel', e => { e.preventDefault(); set(v - e.deltaY / 1500); }, { passive: false });
+    fader.addEventListener('dblclick', () => set(initial));
+    fader.addEventListener('keydown', e => {
+      if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { set(v + 1 / last); e.preventDefault(); }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { set(v - 1 / last); e.preventDefault(); }
+    });
+    render(true);
+  });
+
+  // ---- cassette transport ----
+  // Like a real deck: PLAY and PAUSE latch down, STOP pops everything back up.
+  const keys = {};
+  win.querySelectorAll('.cp-key').forEach(k => (keys[k.dataset.key] = k));
+
+  const keyDown  = () => { click(0.55, 0.03, 0.45); thump(150, 0.05, 0.3); };        // finger pushes key in
+  const keyLatch = () => click(1.6, 0.012, 0.35, 0.03);                                // lock bar catches
+  const keyPop   = (d = 0) => { click(0.9, 0.02, 0.3, d); thump(230, 0.035, 0.14, d); }; // spring returns it
+
+  function syncKeys() {
+    const want = { play: tape.mode === 'play', pause: tape.pause };
+    let pops = 0;
+    for (const [name, on] of Object.entries(want)) {
+      const was = keys[name].getAttribute('aria-pressed') === 'true';
+      if (was && !on) keyPop(0.04 + pops++ * 0.025); // each released key pops with its own clack
+      keys[name].setAttribute('aria-pressed', on);
+    }
+    if (!showing) idle();
+  }
+
+  function tapeStop() {
+    tape.mode = 'stop'; tape.pause = false;
+    syncKeys();
+  }
+
+  function act(name) {
+    if (stage.classList.contains('off')) return;
+    switch (name) {
+      case 'stop': tapeStop(); return;
+      case 'pause': tape.pause = !tape.pause; break;
+      case 'play':  tape.mode = 'play'; break;
+    }
+    if (name !== 'stop') keyLatch();
+    syncKeys();
+  }
+
+  Object.values(keys).forEach(k => {
+    const name = k.dataset.key;
+    const press = () => { k.classList.add('pressing'); keyDown(); };
+    const release = () => {
+      if (!k.classList.contains('pressing')) return;
+      k.classList.remove('pressing');
+      if (name === 'stop') keyPop(0.01);
+      act(name);
+    };
+    k.addEventListener('pointerdown', e => { k.setPointerCapture(e.pointerId); press(); });
+    k.addEventListener('pointerup', release);
+    k.addEventListener('pointercancel', () => k.classList.remove('pressing'));
+    k.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); press(); } });
+    k.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') release(); });
+    k.addEventListener('click', e => e.preventDefault());
+  });
+
+  // tape counter
+  let tPrev = performance.now();
+  (function counterLoop(t) {
+    const dt = (t - tPrev) / 1000; tPrev = t;
+    if (tape.mode === 'play' && !tape.pause) {
+      tape.counter += dt * 2;
+      if (!showing) idle();
+    }
+    requestAnimationFrame(counterLoop);
+  })(tPrev);
+
+  // ---- rocker (master power) ----
+  const rocker = win.querySelector('.cp-rocker');
+  const syncPower = () => {
+    const off = rocker.getAttribute('aria-pressed') !== 'true';
+    stage.classList.toggle('off', off);
+    win.querySelectorAll('.cp-toggle').forEach(t => t._sync());
+    if (off && tape.mode !== 'stop') tapeStop(); // power cut: solenoids release the keys
+  };
+  rocker.addEventListener('click', () => {
+    const on = rocker.getAttribute('aria-pressed') !== 'true';
+    rocker.setAttribute('aria-pressed', on);
+    // big plastic rocker: dull clack + low body
+    click(0.5, 0.045, 0.5);
+    thump(130, 0.08, 0.35);
+    syncPower();
+    if (on) show('POWER', 'ON');
+  });
+  syncPower();
+
+  // ---- push buttons ----
+  win.querySelectorAll('.cp-push').forEach(b => {
+    if (b.dataset.mode === 'latch') {
+      b.addEventListener('click', () => {
+        const on = b.getAttribute('aria-pressed') !== 'true';
+        b.setAttribute('aria-pressed', on);
+        click(on ? 1.1 : 0.9, 0.03, 0.4);
+        show(b.dataset.name, on ? 'LATCHED' : 'RELEASED');
+      });
+    } else {
+      const down = () => { b.classList.add('down'); click(1.2, 0.02, 0.4); show(b.dataset.name, '!!!'); };
+      const up = () => { if (b.classList.contains('down')) { b.classList.remove('down'); click(0.9, 0.015, 0.25); } };
+      b.addEventListener('pointerdown', down);
+      b.addEventListener('pointerup', up);
+      b.addEventListener('pointerleave', up);
+      b.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) down(); });
+      b.addEventListener('keyup', up);
+    }
+  });
+};
+
+/* ---------- Boot ---------- */
+document.querySelectorAll('.window').forEach(win => {
+  const name = win.dataset.experiment;
+  if (name && EXPERIMENTS[name]) EXPERIMENTS[name](win);
+
+  const btn = win.querySelector('.toggle-settings');
+  const drawer = win.querySelector('.settings');
+  if (btn && drawer) btn.addEventListener('click', () => {
+    const open = drawer.classList.toggle('open');
+    btn.setAttribute('aria-pressed', open);
+  });
+});
+
+const n = document.querySelectorAll('.window:not(.empty)').length;
+document.getElementById('count').textContent = String(n).padStart(2, '0') + ' experiments';
+</script>
+</body>
+</html>
 
